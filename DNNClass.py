@@ -1,17 +1,13 @@
 import numpy as np
 import pandas as pd
-import sklearn
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
-import scipy
 from scipy.stats import wilcoxon, ttest_ind
 import matplotlib.pyplot as plt
 from scipy.stats import kstest
 
-import QLearner
-from QLearner import DNN_model, StopAtAccuracy
+from Learner_models.QLearner import DNN_model, StopAtAccuracy
 
-import keras
 import tensorflow as tf
 from tensorflow.keras.models import Model
 from tensorflow.keras.layers import Dense
@@ -38,6 +34,7 @@ class Reinforced_DNN:
                  discount_factor=0.9, 
                  exploration_rate=1.0, 
                  exploration_decay=0.995):
+
         self.sim = SimilarityMeasuresClass() 
         self.model = None
         self.input_units_DNN = input_units
@@ -143,15 +140,7 @@ class Reinforced_DNN:
             if (random.uniform(0, 1) < self.exploration_rate and self.number_of_actions > 10):
                 print("Exploration action taken, model training start...")
                 action_taken = random.choice(range(self.number_of_actions))
-                # model.compile(
-                #     optimizer=keras.optimizers.Adam(learning_rate=1e-3),
-                #     loss=keras.losses.BinaryCrossentropy(),
-                #     metrics=[
-                #         keras.metrics.BinaryAccuracy(),
-                #         keras.metrics.FalseNegatives(),
-                #         "accuracy"
-                #     ],
-                # )
+                
                 model.load_weights(self.state_ref_weights[action_taken], skip_mismatch=True)
                 print(f"model weights {action_taken} were loaded")
                 # model.fit(x= data, y = target, epochs = 10, verbose = 0)
@@ -177,7 +166,6 @@ class Reinforced_DNN:
                 
                 model.load_weights(self.state_ref_weights[action_taken], skip_mismatch=True)
                 print(f"model weights {action_taken} were loaded")
-                # model.fit(x= data, y = target, epochs = 10, verbose = 0)
                 print(f"model {model} was initialized using weights {action_taken}\n")
                     
                 new_performance_loss = round(model.evaluate(data, target, verbose = 0)[0], 2)
