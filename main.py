@@ -1,39 +1,144 @@
 import pandas as pd 
-#import tensorflow as tf
-
+import tensorflow as tf
+import pprint
+from itertools import product
 
 from sklearn.preprocessing import StandardScaler
 from sklearn.model_selection import train_test_split
-#tf.config.optimizer.set_jit(False)
-#    
-#from tensorflow.keras import mixed_precision
-#mixed_precision.set_global_policy("float32")
+tf.config.optimizer.set_jit(False)
+    
+from tensorflow.keras import mixed_precision
+mixed_precision.set_global_policy("float32")
 
-#print(tf.__version__)
-#print(tf.config.list_physical_devices("GPU"))
-
+from DNNClass import Reinforced_DNN 
 from Datasets.DatasetAccess import DataAccess
-
-# --- Assume your Reinforced_DNN class is already imported --- #
-# --- Assume your DriftDetectorsClass and similarity measures are imported --- #
+from config import settings
 
 
-# Define datasets
 class Config:
-    datasets = DataAccess()
+    datasets : DataAccess = DataAccess()
 
 config = Config()
 dataset_paths = config.datasets
-print(dataset_paths)
+pprint.pprint(dataset_paths)
+
 ## Define G1-G5 mapping
-#experiment_groups = [
-#    {"group": "G1", "sim_measure": ["ttest"], "drift_detector": ["ks"]},
-#    {"group": "G2", "sim_measure": ["mann_whitney"], "drift_detector": ["mann_whitney"]},
-#    {"group": "G3", "sim_measure": ["jarque_bera"], "drift_detector": ["chi_square"]},
-#    {"group": "G4", "sim_measure": ["cosine", "pearson"], "drift_detector": ["dtw", "frechet"]},
-#    {"group": "G5", "sim_measure": ["energy"], "drift_detector": ["cusum", "adf"]}
-#]
+experiment_groups = [
+    {"group": "G1", "sim_measure": ["ttest"], "drift_detector": ["ks"]},
+    {"group": "G2", "sim_measure": ["mann_whitney"], "drift_detector": ["mann_whitney"]},
+    {"group": "G3", "sim_measure": ["jarque_bera"], "drift_detector": ["chi_square"]},
+    {"group": "G4", "sim_measure": ["cosine", "pearson"], "drift_detector": ["dtw", "frechet"]},
+    {"group": "G5", "sim_measure": ["energy"], "drift_detector": ["cusum", "adf"]}
+]
+
+obj : Reinforced_DNN = Reinforced_DNN(settings.DNN_Model_config.state_space,
+                                        settings.DNN_Model_config.action_space,
+                                        input_dim = batch_X.shape[1], 
+                                        activation = settings.DNN_Model_config.activation, 
+                                        input_units = settings.DNN_Model_config.input_units,
+                                        learning_rate= settings.DNN_Model_config.learning_rate, 
+                                        discount_factor= settings.DNN_Model_config.discount_factor, 
+                                        exploration_rate= settings.DNN_Model_config.exploration_rate, 
+                                        exploration_decay= settings.DNN_Model_config.exploration_decay)
+
+for dataset_type in dataset_paths.keys():
+    csv_paths : list = dataset_paths[dataset_type].keys()
+    for path in csv_paths:
+        df : pd.DataFrame = pd.read_csv(dataset_paths[dataset_type][path])
+               
+        X : list[int] = df.iloc[:, :-1].values  # Features (x1, x2, x3, x4, x5)
+        y : list[int] = df.iloc[:, -1].values   # Label (binary: 0 or 1)
+
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+        scaler : StandardScaler = StandardScaler()
+
+        bX_train = scaler.fit_transform(X_train)
+        X_test = scaler.transform(X_test)
+        batch_X = bX_train[0:0+32]
+
+
+
+        with tf.device('/gpu:0'):
+            #Write time functions here
+            res  = obj.initialize_train_model( bX_train, 
+                                                y_train, 
+                                                n_episodes= 100, 
+                                                batch_size=32, 
+                                                performance_threshold = 0.80, 
+                                                sim_measure = "ttest", 
+                                                drift_detector = 'ks', 
+                                                alpha = 0.05,
+                                                wil_p_value = 0.6)
+
+def construct_hyperparameter_list():
+    episodes = settings.DNN_Model_Training_hyperparameters.n_episodes
+    batch_size = settings.DNN_Model_Training_hyperparameters.batch_size
+    performance_threshold = settings.DNN_Model_Training_hyperparameters.performance_threshold
+    alphas = settings.DNN_Model_Training_hyperparameters.alpha
+    p_values = settings.DNN_Model_Training_hyperparameters.wil_p_value
+
+    combinations = []
+
+    for e, b, p, a, w in product(
+        episodes,
+        batch_sizes,
+        performance_thresholds,
+        alphas,
+        p_values
+    ):
+        combinations.append({
+            "episodes": e,
+            "batch_size": b,
+            "performance_threshold": p,
+            "alpha": a,
+            "wil_p_value": w
+        })
+
+    return combinations
+     
+
+
+
+
+
+
+
+
+#    df = pd.read_csv('../linear_sudden_rotation_noise_and_redunce.csv')
 #
+#
+#    # Assuming the label is the last column and features are all others
+#    X = df.iloc[:, :-1].values  # Features (x1, x2, x3, x4, x5)
+#    y = df.iloc[:, -1].values   # Label (binary: 0 or 1)
+#
+#    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+#
+#    scaler = StandardScaler()
+#    bX_train = scaler.fit_transform(X_train)
+#    # X_test = scaler.transform(X_test)
+#    batch_X = bX_train[0:0+32]
+#
+#    obj = Reinforced_DNN(
+#                        100,
+#                        100,
+#                        input_dim = batch_X.shape[1], 
+#                        activation = "relu", 
+#                        input_units = 12,
+#                        learning_rate=0.001, 
+#                        discount_factor=0.9, 
+#                        exploration_rate=1.0, 
+#                        exploration_decay=0.995)
+#
+#    # with tf.device('/gpu:0'):
+#    #Write time functions here
+#    mod, initial_history, final_history, improvement_history, drift_data  = obj.initialize_train_model( bX_train, 
+#                                                                                                    y_train, 
+#                                                                                                    n_episodes= 100, 
+#                                                                                                    batch_size=32, 
+#                                                                                                    performance_threshold = 0.80, 
+#                                                                                                    sim_measure = "ttest", drift_detector = 'ks', alpha = 0.05,
+#                                                                                                wil_p_value = 0.6)
 ## Initialize drift detector object
 #drift_obj = DriftDetectorsClass(alpha=0.05)
 #
