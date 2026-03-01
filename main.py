@@ -2,6 +2,7 @@ import pandas as pd
 import tensorflow as tf
 import pprint
 from itertools import product
+from typing import Self
 
 from sklearn.preprocessing import StandardScaler
 from sklearn.model_selection import train_test_split
@@ -18,87 +19,110 @@ from config import settings
 class Config:
     datasets : DataAccess = DataAccess()
 
-config = Config()
-dataset_paths = config.datasets
-pprint.pprint(dataset_paths)
+class QlearningTrainer():
+    def __init__(self):
+        self.config : Config = Config()
+        self.dataset_paths : dict[str, dict[str, str]]  
+        self.experiment_groups : list[dict[str, str]]
+        self.learner : Reinforced_DNN
+        self.hyper_dict : list[dict[str, str]]
 
-## Define G1-G5 mapping
-experiment_groups = [
-    {"group": "G1", "sim_measure": ["ttest"], "drift_detector": ["ks"]},
-    {"group": "G2", "sim_measure": ["mann_whitney"], "drift_detector": ["mann_whitney"]},
-    {"group": "G3", "sim_measure": ["jarque_bera"], "drift_detector": ["chi_square"]},
-    {"group": "G4", "sim_measure": ["cosine", "pearson"], "drift_detector": ["dtw", "frechet"]},
-    {"group": "G5", "sim_measure": ["energy"], "drift_detector": ["cusum", "adf"]}
-]
+    def get_data_paths(self) -> Self:
+        self.dataset_paths= self.config.datasets
+        return self 
 
-obj : Reinforced_DNN = Reinforced_DNN(settings.DNN_Model_config.state_space,
-                                        settings.DNN_Model_config.action_space,
-                                        input_dim = batch_X.shape[1], 
-                                        activation = settings.DNN_Model_config.activation, 
-                                        input_units = settings.DNN_Model_config.input_units,
-                                        learning_rate= settings.DNN_Model_config.learning_rate, 
-                                        discount_factor= settings.DNN_Model_config.discount_factor, 
-                                        exploration_rate= settings.DNN_Model_config.exploration_rate, 
-                                        exploration_decay= settings.DNN_Model_config.exploration_decay)
+    def get_experiment_groups(self) -> Self:
+        self.experiment_groups = [
+            {"group": "G1", "sim_measure": ["ttest"], "drift_detector": ["ks"]},
+            {"group": "G2", "sim_measure": ["mann_whitney"], "drift_detector": ["mann_whitney"]},
+            {"group": "G3", "sim_measure": ["jarque_bera"], "drift_detector": ["chi_square"]},
+            {"group": "G4", "sim_measure": ["cosine", "pearson"], "drift_detector": ["dtw", "frechet"]},
+            {"group": "G5", "sim_measure": ["energy"], "drift_detector": ["cusum", "adf"]}
+        ]
+        return self
 
-for dataset_type in dataset_paths.keys():
-    csv_paths : list = dataset_paths[dataset_type].keys()
-    for path in csv_paths:
-        df : pd.DataFrame = pd.read_csv(dataset_paths[dataset_type][path])
-               
-        X : list[int] = df.iloc[:, :-1].values  # Features (x1, x2, x3, x4, x5)
-        y : list[int] = df.iloc[:, -1].values   # Label (binary: 0 or 1)
+    def get_learner_object(self) -> Self:
+        self.learner = Reinforced_DNN(settings.DNN_Model_config.state_space,
+                            settings.DNN_Model_config.action_space,
+                            input_dim = batch_X.shape[1], 
+                            activation = settings.DNN_Model_config.activation, 
+                            input_units = settings.DNN_Model_config.input_units,
+                            learning_rate= settings.DNN_Model_config.learning_rate, 
+                            discount_factor= settings.DNN_Model_config.discount_factor, 
+                            exploration_rate= settings.DNN_Model_config.exploration_rate, 
+                            exploration_decay= settings.DNN_Model_config.exploration_decay)
+        return self
 
-        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+    def construct_hyperparameter_dict(self):
 
-        scaler : StandardScaler = StandardScaler()
+        episodes : list[int] = settings.DNN_Model_Training_hyperparameters.n_episodes
+        batch_sizes : list[int] = settings.DNN_Model_Training_hyperparameters.batch_size
+        performance_thresholds : list[float] = settings.DNN_Model_Training_hyperparameters.performance_threshold
+        alphas : list[float] = settings.DNN_Model_Training_hyperparameters.alpha
+        p_values : list[float] = settings.DNN_Model_Training_hyperparameters.wil_p_value
 
-        bX_train = scaler.fit_transform(X_train)
-        X_test = scaler.transform(X_test)
-        batch_X = bX_train[0:0+32]
+        combinations : list[dict[str, str]] = []
 
+        for e, b, p, a, w in product(
+            episodes,
+            batch_sizes,
+            performance_thresholds,
+            alphas,
+            p_values
+        ):
+            combinations.append({
+                "episodes": e,
+                "batch_size": b,
+                "performance_threshold": p,
+                "alpha": a,
+                "wil_p_value": w
+            })
+        self.hyper_dict = combinations
 
+        return self
+    
+    def train(self) -> Self:
 
-        with tf.device('/gpu:0'):
-            #Write time functions here
-            res  = obj.initialize_train_model( bX_train, 
-                                                y_train, 
-                                                n_episodes= 100, 
-                                                batch_size=32, 
-                                                performance_threshold = 0.80, 
-                                                sim_measure = "ttest", 
-                                                drift_detector = 'ks', 
-                                                alpha = 0.05,
-                                                wil_p_value = 0.6)
+        for dataset_type in self.dataset_paths.keys():
+            csv_paths : list = self.dataset_paths[dataset_type].keys()
+            for path in csv_paths:
+                df : pd.DataFrame = pd.read_csv(self.dataset_paths[dataset_type][path])
+                    
+                X : list[int] = df.iloc[:, :-1].values  # Features (x1, x2, x3, x4, x5)
+                y : list[int] = df.iloc[:, -1].values   # Label (binary: 0 or 1)
 
-def construct_hyperparameter_list():
-    episodes = settings.DNN_Model_Training_hyperparameters.n_episodes
-    batch_size = settings.DNN_Model_Training_hyperparameters.batch_size
-    performance_threshold = settings.DNN_Model_Training_hyperparameters.performance_threshold
-    alphas = settings.DNN_Model_Training_hyperparameters.alpha
-    p_values = settings.DNN_Model_Training_hyperparameters.wil_p_value
+                X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-    combinations = []
+                scaler : StandardScaler = StandardScaler()
 
-    for e, b, p, a, w in product(
-        episodes,
-        batch_sizes,
-        performance_thresholds,
-        alphas,
-        p_values
-    ):
-        combinations.append({
-            "episodes": e,
-            "batch_size": b,
-            "performance_threshold": p,
-            "alpha": a,
-            "wil_p_value": w
-        })
-
-    return combinations
-     
+                bX_train = scaler.fit_transform(X_train)
+                X_test = scaler.transform(X_test)
+                batch_X = bX_train[0:0+32]
 
 
+
+                with tf.device('/gpu:0'):
+                    #Write time functions here
+                    res  = obj.initialize_train_model( bX_train, 
+                                                        y_train, 
+                                                        n_episodes= 100, 
+                                                        batch_size=32, 
+                                                        performance_threshold = 0.80, 
+                                                        sim_measure = "ttest", 
+                                                        drift_detector = 'ks', 
+                                                        alpha = 0.05,
+                                                        wil_p_value = 0.6)
+        return self
+    def process_and_store_results(self) -> Self:
+        return self
+
+    def train(self):
+        builder = (self.get_data_paths()
+                   .get_experiment_groups()
+                   .get_learner_object()
+                   .construct_hyperparameter_dict()
+                   .train()
+                   .process_and_store_results())
 
 
 
