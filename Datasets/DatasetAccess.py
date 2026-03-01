@@ -36,17 +36,18 @@ class DataAccess():
         except Exception as e:
             print(f"Error in creating yaml file for datasets: {e}") 
 
-    def get_dataset_list(self, dataset_file_path : Path) -> list[str]:
+    def get_dataset_list(self, dataset_file_path : Path) -> dict[str, dict[str, str]]:
 
-        datasets : dict[str, str] = {}
-        dataset_list : list[str] = []
+        datasets : dict[str, dict[str, str]] = {}
+        dataset_list : dict[str, dict[str, str]] = {} 
 
         with open(dataset_file_path, "r") as file:
             datasets = yaml.safe_load(file) or {}
             
         if datasets.keys():
             for data_catagory, data_path in datasets.items():
-                dataset_list.append(data_path)
+                if data_path != {}:
+                    dataset_list[data_catagory] = data_path
 
             return dataset_list 
         else:
@@ -55,13 +56,13 @@ class DataAccess():
 
 
 
-    def __get__(self, instance, owner) -> list[str]:
+    def __get__(self, instance : Any, owner : type) -> dict[str, dict[str, str]]:
         
-        dataset_file_path : Path = Path(os.path.join(os.getcwd(),"./Datasets/datasets.yaml"))
-        dataset_list : list[str] = []
+        dataset_file_path : Path = Path(os.path.join(os.getcwd())) /"Datasets"/"datasets.yaml"
+        dataset_list : dict[str, dict[str, str]] = {}
         
         try:
-            if dataset_file_path.is_file() and os.path.getsize(dataset_file_path) != 0:
+            if dataset_file_path.is_file() and dataset_file_path.stat().st_size != 0:
                 print(os.getcwd())
                 dataset_list = self.get_dataset_list(dataset_file_path)
 

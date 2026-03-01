@@ -488,16 +488,10 @@ class Reinforced_DNN:
         return styled_df
     
     def initialize_train_model(self, X_train, y_train, n_episodes = 1000, batch_size = 32, performance_threshold = 0.75,  wil_p_value = 0.05, sim_measure = "ttest",  drift_detector = 'ks', alpha = 0.05):
-        # self.model = model 
-        # self.model(X_train)
-        # self.model = model(self)
         self.model = DNN_model(self.input_units_DNN, 
                                 self.activation_DNN ,
                                 self.input_dim_DNN )
 
-        # self.model(X_train)
-        # self.model = DNN_model(self.input_units_DNN, self.activation_DNN)
-        # self.model.build((None, self.input_dim_DNN))
         self.model(tf.zeros((1, self.input_dim_DNN)))
         self.model.compile(
             
@@ -521,7 +515,7 @@ class Reinforced_DNN:
                                                                     sim_measure = sim_measure, drift_detector = drift_detector, alpha = alpha)
         
         self.model = model
-        return model, initial_history, final_history, improvement_history, drift_points
+        return self.return_required_values() 
 
     def evaluate_model(self, X_test, y_test, batch_size = 32, n_episodes = 1000,  wil_p_value = 0.5, sim_measure = "ttest", verbose = 1):
         model = self.model
@@ -577,7 +571,31 @@ class Reinforced_DNN:
         return None
 
 
+    def return_required_values(self) -> dict[any, any]:
+        return {
+            "input_units_DNN": self.input_units_DNN,
+            "activation_DNN": self.activation_DNN,
+            "input_dim_DNN": self.input_dim_DNN,
 
+            "learning_rate": self.learning_rate,
+            "discount_factor": self.discount_factor,
+            "exploration_rate": self.exploration_rate,
+            "exploration_decay": self.exploration_decay,
 
+            "q_table": self.q_table.tolist(),
 
+            "final_performance": self.final_performance,
+            "initial_performance": self.initial_performance,
+            "performance_improvement": self.performance_improvement,
+            "drift_points": self.drift_points,
 
+            "state_ref_data": self.state_ref_data,
+            "state_ref_weights": self.state_ref_weights,
+
+            "number_of_actions": self.number_of_actions,
+            "model_current_state": self.model_current_state,
+            "action_threshold": self.action_threshold,
+
+            "display_loss": self.display_loss,
+            "display_accuracy": self.dispaly_accuracy
+        }
