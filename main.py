@@ -23,7 +23,7 @@ class QlearningTrainer():
     def __init__(self):
         self.config : Config = Config()
         self.dataset_paths : dict[str, dict[str, str]]  
-        self.experiment_groups : list[dict[str, str]]
+        self.experiment_groups : list[dict[str, str] | dict[str, list[str]]]
         self.learner : Reinforced_DNN
         self.hyper_dict : list[dict[str, str]]
 
@@ -97,32 +97,58 @@ class QlearningTrainer():
 
                 bX_train = scaler.fit_transform(X_train)
                 X_test = scaler.transform(X_test)
-                batch_X = bX_train[0:0+32]
 
 
 
-                with tf.device('/gpu:0'):
-                    #Write time functions here
-                    res  = obj.initialize_train_model( bX_train, 
-                                                        y_train, 
-                                                        n_episodes= 100, 
-                                                        batch_size=32, 
-                                                        performance_threshold = 0.80, 
-                                                        sim_measure = "ttest", 
-                                                        drift_detector = 'ks', 
-                                                        alpha = 0.05,
-                                                        wil_p_value = 0.6)
-        return self
-    def process_and_store_results(self) -> Self:
-        return self
+                for idx, perm in enumerate(self.hyper_dict):
+                    for group in self.experiment_groups:
+                        with tf.device('/gpu:0'):
+                            #Write time functions here
+                            res  = self.learner.initialize_train_model( bX_train, 
+                                                               y_train, 
+                                                               n_episodes= perm["episodes"], 
+                                                               batch_size=perm["batch_size"], 
+                                                               performance_threshold = perm["performance_threshold"], 
+                                                               sim_measure = group["sim_measure"][0], 
+                                                               drift_detector = group["drift_detector"][0], 
+                                                               alpha = perm["alpha"],
+                                                               wil_p_value = perm["will_p_value"])
+                            
+                overall_dataframe : pd.DataFrame = self.process_results(res, 
+                                                                        n_episodes= perm["episodes"], 
+                                                                        batch_size=perm["batch_size"], 
+                                                                        performance_threshold = perm["performance_threshold"], 
+                                                                        sim_measure = group["sim_measure"][0], 
+                                                                        drift_detector = group["drift_detector"][0], 
+                                                                        alpha = perm["alpha"],
+                                                                        wil_p_value = perm["will_p_value"])
+                self.store_dataframe(overall_dataframe, dataset_type, path)
+
+
+
+    def process_results(self, res : dict[str, str], **kwargs) -> pd.DataFrame:
+        final_df : dict[str, str] = {} 
+        for key, value in kwargs.items():
+            final_df[key] = value
+
+        for key, value in res:
+            if key in final_df.keys():
+                final_df["_"+key] = value
+            else:
+                final_df[key] = value
+
+        return pd.DataFrame(final_df) 
+    
+    def store_dataframe(self, overall_dataframe, dataset_type, path):
+        pass
+
 
     def train(self):
         builder = (self.get_data_paths()
                    .get_experiment_groups()
                    .get_learner_object()
                    .construct_hyperparameter_dict()
-                   .train()
-                   .process_and_store_results())
+                   .train())
 
 
 
