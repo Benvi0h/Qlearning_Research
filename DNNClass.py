@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
@@ -5,9 +6,11 @@ from sklearn.preprocessing import StandardScaler
 from scipy.stats import wilcoxon, ttest_ind
 import matplotlib.pyplot as plt
 from scipy.stats import kstest
+from pathlib import Path
 
 from Learner_models.QLearner import DNN_model, StopAtAccuracy
 
+import keras
 import tensorflow as tf
 from tensorflow.keras.models import Model
 from tensorflow.keras.layers import Dense
@@ -488,6 +491,11 @@ class Reinforced_DNN:
         return styled_df
     
     def initialize_train_model(self, X_train, y_train, n_episodes = 1000, batch_size = 32, performance_threshold = 0.75,  wil_p_value = 0.05, sim_measure = "ttest",  drift_detector = 'ks', alpha = 0.05):
+        
+        if not os.path.isdir("Model_weights"): 
+            weights_dir = Path("Model_weights")
+            weights_dir.mkdir(exist_ok=True) 
+
         self.model = DNN_model(self.input_units_DNN, 
                                 self.activation_DNN ,
                                 self.input_dim_DNN )
