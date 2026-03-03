@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Literal, Optional
 import numpy as np
 from random import random
-
+from DNNClass import Reinforced_DNN
 
 from collections.abc import Sequence
 from typing import Any
@@ -169,7 +169,7 @@ class TrainingResults:
     display_accuracy: list[float]
 
     @classmethod
-    def from_trainer(cls, trainer: "YourTrainerClass") -> "TrainingResults":
+    def from_trainer(cls, trainer: Reinforced_DNN) -> "TrainingResults":
         """
         Build TrainingResults safely from trainer instance.
         """

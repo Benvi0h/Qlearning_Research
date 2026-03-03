@@ -81,70 +81,148 @@ class QlearningTrainer():
         self.hyper_dict = combinations
 
         return self
-    
+
+    def build_experiment_result(self,
+            train_res,
+            eval_res,
+            perm: dict,
+            group: dict,
+            dataset_type: str,
+            dataset_path: str,
+            duration: float) -> dict:
+
+        combined = {
+            "dataset_type": dataset_type,
+            "dataset_path": dataset_path,
+
+            "n_episodes": perm["episodes"],
+            "batch_size": perm["batch_size"],
+            "performance_threshold": perm["performance_threshold"],
+            "alpha": perm["alpha"],
+            "wil_p_value": perm["wil_p_value"],
+            "sim_measure": group["sim_measure"][0],
+            "drift_detector": group["drift_detector"][0],
+
+            "initial_performance": train_res.initial_performance,
+            "final_performance": train_res.final_performance,
+            "performance_improvement": train_res.performance_improvement,
+            "drift_points": train_res.drift_points,
+            "num_actions": train_res.number_of_actions,
+
+            "eval_mean_loss": eval_res.mean_loss,
+            "eval_std_loss": eval_res.std_loss,
+            "eval_mean_accuracy": eval_res.mean_accuracy,
+            "eval_std_accuracy": eval_res.std_accuracy,
+
+            "experiment_duration_sec": duration,
+        }
+
+        return combined 
+
     def train(self) -> Self:
-        unsaved_iters : list[dict[str, str]]
+        gpus = tf.config.list_physical_devices("GPU")
+        if gpus:
+            for gpu in gpus:
+                tf.config.experimental.set_memory_growth(gpu, True)
+
+        unsaved_iters: list[dict[str, str]] = []
 
         for dataset_type in self.dataset_paths.keys():
-            csv_paths : list[str] = self.dataset_paths[dataset_type].keys()
+            csv_paths: list[str] = list(self.dataset_paths[dataset_type].keys())
 
             for path in csv_paths:
-                df : pd.DataFrame = pd.read_csv(self.dataset_paths[dataset_type][path])
-                    
-                X : list[int] = df.iloc[:, :-1].values  # Features (x1, x2, x3, x4, x5)
-                y : list[int] = df.iloc[:, -1].values   # Label (binary: 0 or 1)
 
-                X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+                df: pd.DataFrame = pd.read_csv(
+                    self.dataset_paths[dataset_type][path]
+                )
 
-                scaler : StandardScaler = StandardScaler()
+                X = df.iloc[:, :-1].values
+                y = df.iloc[:, -1].values
+
+                X_train, X_test, y_train, y_test = train_test_split(
+                    X, y, test_size=0.2, random_state=42
+                )
+
+                scaler: StandardScaler = StandardScaler()
 
                 bX_train = scaler.fit_transform(X_train)
                 X_test = scaler.transform(X_test)
-                batch_X = bX_train[0:0+32]
 
-                
-                self.get_learner_object(batch_X)
+                batch_X = bX_train[0:32]
 
                 for idx, perm in enumerate(self.hyper_dict):
+
                     for group in self.experiment_groups:
-                        with tf.device('/gpu:0'):
-                            #Write time functions here
-                            res  = self.learner.initialize_train_model( bX_train, 
-                                                               y_train, 
-                                                               n_episodes= perm["episodes"], 
-                                                               batch_size=perm["batch_size"], 
-                                                               performance_threshold = perm["performance_threshold"], 
-                                                               sim_measure = group["sim_measure"][0], 
-                                                               drift_detector = group["drift_detector"][0], 
-                                                               alpha = perm["alpha"],
-                                                               wil_p_value = perm["wil_p_value"])
-                            
-                overall_dataframe : pd.DataFrame = self.process_results(res, 
-                                                                        n_episodes= perm["episodes"], 
-                                                                        batch_size=perm["batch_size"], 
-                                                                        performance_threshold = perm["performance_threshold"], 
-                                                                        sim_measure = group["sim_measure"][0], 
-                                                                        drift_detector = group["drift_detector"][0], 
-                                                                        alpha = perm["alpha"],
-                                                                        wil_p_value = perm["will_p_value"])
-                flag = self.store_dataframe(overall_dataframe, dataset_type, path)
-                if flag == False:
-                    unsaved_iters.append({dataset_type : path})
+                        start_time = time.time()
+                        with Reinforced_DNN(
+                            action_space=perm["action_space"],
+                            state_space=perm["state_space"],
+                            input_dim=batch_X.shape[1],
+                            input_units=perm["input_units"],
+                            activation=perm["activation"],
+                            learning_rate=perm["learning_rate"],
+                            discount_factor=perm["discount_factor"],
+                            exploration_rate=perm["exploration_rate"],
+                            exploration_decay=perm["exploration_decay"],
+                        ) as learner:
 
+                            with tf.device("/gpu:0"):
 
-    def process_results(self, res : dict[str, str], **kwargs) -> pd.DataFrame:
-        final_df : dict[str, str] = {} 
-        for key, value in kwargs.items():
-            final_df[key] = value
+                                train_config = TrainingConfig(
+                                    n_episodes=perm["episodes"],
+                                    batch_size=perm["batch_size"],
+                                    performance_threshold=perm["performance_threshold"],
+                                    sim_measure=group["sim_measure"][0],
+                                    drift_detector=group["drift_detector"][0],
+                                    alpha=perm["alpha"],
+                                    wil_p_value=perm["wil_p_value"],
+                                )
 
-        for key, value in res:
-            if key in final_df.keys():
-                final_df["_"+key] = value
-            else:
-                final_df[key] = value
+                                train_res = learner.initialize_train_model(
+                                    bX_train,
+                                    y_train,
+                                    train_config,
+                                )
 
-        return pd.DataFrame(final_df) 
-    
+                                eval_config = EvaluationConfig(
+                                    batch_size=perm["batch_size"],
+                                    n_episodes=perm["episodes"],
+                                    wil_p_value=perm["wil_p_value"],
+                                    sim_measure=group["sim_measure"][0],
+                                    verbose=1,
+                                )
+
+                                eval_res = learner.evaluate_model(
+                                    X_test,
+                                    y_test,
+                                    eval_config,
+                                )
+                        duration = round(time.time() - start_time, 3)
+
+                        combined_result = self.build_experiment_result(train_res,
+                                                                    eval_res,
+                                                                    perm,
+                                                                    group,
+                                                                    dataset_type,
+                                                                    path,
+                                                                    duration)
+
+                        overall_dataframe = self.process_results(combined_result)
+                        flag = self.store_dataframe(
+                            overall_dataframe,
+                            dataset_type,
+                            path,
+                        )
+
+                        if not flag:
+                            unsaved_iters.append({dataset_type: path})
+
+        return self
+
+    def process_results(self, combined_result: dict) -> pd.DataFrame:
+        df = pd.DataFrame([combined_result])
+        return df    
+
     def store_dataframe(self, overall_dataframe, dataset_type, path):
         try:
             overall_dataframe.to_csv(os.path.join(DATASET_STORAGE_DIR, f"{dataset_type}",f"{path}.csv"))

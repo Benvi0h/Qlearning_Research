@@ -65,6 +65,26 @@ class Reinforced_DNN:
         self.display_loss = []
         self.dispaly_accuracy = []
 
+    def __enter__(self):
+        """
+        Enter training context.
+        Allows usage:
+            with Reinforced_DNN(...) as trainer:
+                ...
+        """
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        """
+        Automatically cleanup model and TF session
+        when leaving context block.
+        """
+        print("Cleaning up model resources...")
+        self._cleanup_model()
+
+        # If an exception occurred, do NOT suppress it
+        return False
+
     def create_new_action(self, data, target, target_state, model, previous_loss, target_accuracy = 0.80, init = 0):
             print(f"Model Compiled for new action")
             new_performance_loss = previous_loss + 0.1
