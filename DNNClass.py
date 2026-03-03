@@ -1,20 +1,17 @@
-import os
 import numpy as np
-import pandas as pd
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import StandardScaler
-from scipy.stats import wilcoxon, ttest_ind
-import matplotlib.pyplot as plt
-from scipy.stats import kstest
 from pathlib import Path
 
 from Learner_models.QLearner import DNN_model, StopAtAccuracy
-
+from DnnDataclasses import (
+    EvalResults,
+    EvaluationConfig,
+    TrainingConfig,
+    TrainingResults,
+    ModelValidation,
+)
+import gc 
 import keras
 import tensorflow as tf
-from tensorflow.keras.models import Model
-from tensorflow.keras.layers import Dense
-from tensorflow.keras.initializers import RandomNormal
 from tensorflow.keras.callbacks import EarlyStopping
 
 from DriftDetector import DriftDetectorsClass
@@ -27,9 +24,10 @@ warnings.filterwarnings("ignore")
 
 
 class Reinforced_DNN:
+
     def __init__(self,
-                 state_space, 
-                 action_space, 
+                 action_space,
+                 state_space,
                  input_dim = None, 
                  activation = "relu", 
                  input_units = 12,
@@ -70,15 +68,7 @@ class Reinforced_DNN:
             while new_performance_loss > previous_loss:
                 if init == 0:
                     action_taken = random.choice(range(self.number_of_actions))
-                # model.compile(
-                #     optimizer=keras.optimizers.Adam(learning_rate=1e-3),
-                #     loss=keras.losses.BinaryCrossentropy(),
-                #     metrics=[
-                #         keras.metrics.BinaryAccuracy(),
-                #         keras.metrics.FalseNegatives(),
-                #         "accuracy"
-                #     ],
-                # )
+
                 if init == 0:
                     model.load_weights(self.state_ref_weights[action_taken], skip_mismatch=True)
                 print(f"Model Compiled...")
@@ -460,150 +450,121 @@ class Reinforced_DNN:
         
         return self.initial_performance, self.final_performance, self.performance_improvement, self.drift_points, self.model   
 
-    def plot_results(self, performance_data, drift_data, indicate_drift = 1):
-        plt.plot(performance_data)
-        if indicate_drift == 1:
-            for point in drift_points:
-                plt.axvline(x= point, color = "red", linestyle = "dotted")
 
-    #Apply styling to the dataframe (Q-table)
-    def highlight_max_and_threshold(row):
-        max_value = row.max()  # Find the max value in the row
-        styles = []
-        for value in row:
-            if value == max_value:
-                styles.append('background-color: blue')  # Highlight max value
-            elif value > 0.0:
-                styles.append('background-color: green')  # Highlight values over threshold
-            elif value < 0.0:
-                styles.append('background-color: red')
-            else:
-                styles.append('')  # No styling for other cells          
-        return styles
-        
-    def display_q_table(self):
-        pd.set_option("display.max_columns", 100)
-        pd.set_option("display.max_rows", 100)
-        
-        df = pd.DataFrame(self.q_table[:,:self.number_of_actions])
-        styled_df = df.head(len(self.state_ref_data)).style.apply(highlight_max_and_threshold, axis = 1)
-        
-        return styled_df
-    
-    def initialize_train_model(self, X_train, y_train, n_episodes = 1000, batch_size = 32, performance_threshold = 0.75,  wil_p_value = 0.05, sim_measure = "ttest",  drift_detector = 'ks', alpha = 0.05):
-        
-        if not os.path.isdir("Model_weights"): 
-            weights_dir = Path("Model_weights")
-            weights_dir.mkdir(exist_ok=True) 
+    def initialize_train_model(
+        self,
+        X_train: np.ndarray,
+        y_train: np.ndarray,
+        config: TrainingConfig,
+    ) -> dict[str, str|float|int|None]:
 
-        self.model = DNN_model(self.input_units_DNN, 
-                                self.activation_DNN ,
-                                self.input_dim_DNN )
+        config.validate(X_train, y_train)
+
+        weights_dir = Path("Model_weights")
+        weights_dir.mkdir(exist_ok=True)
+
+        self.model = DNN_model(
+            self.input_units_DNN,
+            self.activation_DNN,
+            self.input_dim_DNN,
+        )
 
         self.model(tf.zeros((1, self.input_dim_DNN)))
+
         self.model.compile(
-            
-                    optimizer=keras.optimizers.Adam(learning_rate=1e-3),
-                    loss=keras.losses.BinaryCrossentropy(from_logits=True),
-                    metrics=[
-                        keras.metrics.BinaryAccuracy(),
-                        keras.metrics.FalseNegatives(),
-                        "accuracy"
-                    ],
-                )
-        self.model.summary()
-        print(n_episodes)
-        initial_history, final_history, improvement_history, drift_points, model = self.train_with_drift_detection(self.model, 
-                                                                    X_train, 
-                                                                    y_train, 
-                                                                    n_episodes = n_episodes, 
-                                                                    batch_size = batch_size, 
-                                                                    performance_threshold = performance_threshold,
-                                                                    wil_p_value = wil_p_value,
-                                                                    sim_measure = sim_measure, drift_detector = drift_detector, alpha = alpha)
-        
-        self.model = model
-        return self.return_required_values() 
+            optimizer=keras.optimizers.Adam(learning_rate=1e-3),
+            loss=keras.losses.BinaryCrossentropy(from_logits=True),
+            metrics=[
+                keras.metrics.BinaryAccuracy(),
+                keras.metrics.FalseNegatives(),
+            ],
+        )
 
-    def evaluate_model(self, X_test, y_test, batch_size = 32, n_episodes = 1000,  wil_p_value = 0.5, sim_measure = "ttest", verbose = 1):
+        (
+            initial_history,
+            final_history,
+            improvement_history,
+            drift_points,
+            trained_model,
+        ) = self.train_with_drift_detection(
+            self.model,
+            X_train,
+            y_train,
+            n_episodes=config.n_episodes,
+            batch_size=config.batch_size,
+            performance_threshold=config.performance_threshold,
+            wil_p_value=config.wil_p_value,
+            sim_measure=config.sim_measure,
+            drift_detector=config.drift_detector,
+            alpha=config.alpha,
+        )
+
+        self.model = trained_model
+
+        return TrainingResults.from_trainer(self)
+    
+    def evaluate_model(self,
+                       X_test: np.ndarray,
+                       y_test: np.ndarray,
+                       config: EvaluationConfig,) -> dict:
+
+
+        config.validate(X_test, y_test)
+        config.set_seed()
+
+        model_validator = ModelValidation(
+            q_table=self.q_table,
+            state_ref_weights=self.state_ref_weights,
+        )
+        model_validator.validate()
+
         model = self.model
-        pos = random.randint(0, len(X_test) - batch_size)
-        batch_X = X_test[pos:pos+batch_size]
-        batch_y = y_test[pos:pos+batch_size]
-        acc_list = []
-        loss_list = []
-        for episode in range(n_episodes):
-            
-            target_state = self.determine_state(batch_X, wil_p_value = wil_p_value, sim_measure = sim_measure, evaluation = 1)
-            action_taken = np.argmax(self.q_table[target_state])
 
-            # self.model.compile(
-            #         optimizer=keras.optimizers.Adam(learning_rate=1e-3),
-            #         loss=keras.losses.BinaryCrossentropy(),
-            #         metrics=[
-            #             keras.metrics.BinaryAccuracy(),
-            #             keras.metrics.FalseNegatives(),
-            #             "accuracy"
-            #         ],
-            # )
-            self.model.load_weights(self.state_ref_weights[action_taken], skip_mismatch=True)
-            model_accuracy = self.model.evaluate(batch_X, batch_y, verbose = 0)[-1]
-            model_loss = self.model.evaluate(batch_X, batch_y, verbose = 0)[0]
-            if (episode == 0):
-                print("Starting Evaluation...")
-                prev_model_accuracy = model_accuracy
-                prev_model_loss = model_loss
-                
-            acc_list.append(model_accuracy)
-            loss_list.append(model_loss)
-            
-        self.dispaly_accuracy = acc_list
-        self.display_loss = loss_list
-        print(f"Average loss of the model : {np.mean(model_loss)}")
-        print(f"Standard deviation loss of the model : {np.std(model_loss)}")
-        print(f"Maximum loss of the model : {np.max(model_loss)}")
-        print(f"Minimum loss of the model : {np.min(model_loss)}\n")
-        
-        print(f"Average accuracy of the model : {np.mean(model_accuracy)}")
-        print(f"Standard deviation accuracy of the model : {np.std(model_accuracy)}")
-        print(f"Maximum accuracy of the model : {np.max(model_accuracy)}")
-        print(f"Minimum accuracy of the model : {np.min(model_accuracy)}\n")
+        pos = random.randint(0, len(X_test) - config.batch_size)
+        batch_X = X_test[pos : pos + config.batch_size]
+        batch_y = y_test[pos : pos + config.batch_size]
 
-        fig, ax = plt.subplots(1, 2, figsize=(15, 5))
-        ax[0].set_ylim(min(self.dispaly_accuracy), max(self.dispaly_accuracy))
-        ax[0].plot(self.dispaly_accuracy, color = "red")
-        ax[1].set_ylim(min(self.display_loss), max(self.display_loss))
-        ax[1].plot(self.display_loss, color = "orange")
+        acc_list: list[float] = []
+        loss_list: list[float] = []
 
-        plt.show()
-        return None
+        for _ in range(config.n_episodes):
 
+            target_state = self.determine_state(
+                batch_X,
+                wil_p_value=config.wil_p_value,
+                sim_measure=config.sim_measure,
+                evaluation=1,
+            )
 
-    def return_required_values(self) -> dict[any, any]:
-        return {
-            "input_units_DNN": self.input_units_DNN,
-            "activation_DNN": self.activation_DNN,
-            "input_dim_DNN": self.input_dim_DNN,
+            action_taken = int(np.argmax(self.q_table[target_state]))
 
-            "learning_rate": self.learning_rate,
-            "discount_factor": self.discount_factor,
-            "exploration_rate": self.exploration_rate,
-            "exploration_decay": self.exploration_decay,
+            if action_taken >= len(self.state_ref_weights):
+                raise IndexError("Action index out of bounds")
 
-            "q_table": self.q_table.tolist(),
+            model.load_weights(
+                self.state_ref_weights[action_taken],
+                skip_mismatch=True,
+            )
 
-            "final_performance": self.final_performance,
-            "initial_performance": self.initial_performance,
-            "performance_improvement": self.performance_improvement,
-            "drift_points": self.drift_points,
+            loss, accuracy = model.evaluate(batch_X, batch_y, verbose=0)
 
-            "state_ref_data": self.state_ref_data,
-            "state_ref_weights": self.state_ref_weights,
+            loss_list.append(float(loss))
+            acc_list.append(float(accuracy))
 
-            "number_of_actions": self.number_of_actions,
-            "model_current_state": self.model_current_state,
-            "action_threshold": self.action_threshold,
+        return EvalResults.from_metrics(loss_list, acc_list) 
 
-            "display_loss": self.display_loss,
-            "display_accuracy": self.dispaly_accuracy
-        }
+    def _cleanup_model(self) -> None:
+        """
+        Completely remove model from memory.
+        Safe for repeated training cycles.
+        """
+
+        if hasattr(self, "model") and self.model is not None:
+            del self.model
+
+        tf.keras.backend.clear_session()
+        gc.collect()
+
+        self.model = None 
+
+    
