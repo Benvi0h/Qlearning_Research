@@ -147,7 +147,7 @@ class TrainingResults:
     exploration_decay: float
 
     # --- Q-learning state ---
-    q_table: List[List[float]]
+    q_table: list[list[float]]
     number_of_actions: int
     model_current_state: int
     action_threshold: float
@@ -158,15 +158,15 @@ class TrainingResults:
     performance_improvement: Optional[float]
 
     # --- Drift ---
-    drift_points: List[int]
+    drift_points: list[int]
 
     # --- State references ---
     state_ref_data: Any
-    state_ref_weights: List[str]
+    state_ref_weights: list[str]
 
     # --- Evaluation history ---
-    display_loss: List[float]
-    display_accuracy: List[float]
+    display_loss: list[float]
+    display_accuracy: list[float]
 
     @classmethod
     def from_trainer(cls, trainer: "YourTrainerClass") -> "TrainingResults":

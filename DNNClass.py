@@ -19,6 +19,9 @@ from SimilarityMeasures import SimilarityMeasuresClass
 import random
 import warnings
 
+import os
+print("CWD:", os.getcwd())
+print("FILES:", os.listdir())
 
 warnings.filterwarnings("ignore")
 
