@@ -498,8 +498,8 @@ class Reinforced_DNN:
             optimizer=keras.optimizers.Adam(learning_rate=1e-3),
             loss=keras.losses.BinaryCrossentropy(from_logits=True),
             metrics=[
-                keras.metrics.BinaryAccuracy(),
-                keras.metrics.FalseNegatives(),
+                keras.metrics.BinaryAccuracy(name = "accuracy"),
+                keras.metrics.FalseNegatives(name = "false_negatives"),
             ],
         )
 

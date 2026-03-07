@@ -70,9 +70,13 @@ class StopAtAccuracy(tf.keras.callbacks.Callback):
         self.epochs_since_improvement = 0
     
     def on_epoch_end(self, epoch, logs=None):
-        current_accuracy = logs.get("accuracy")
+        current_accuracy = logs.get("accuracy") or logs.get("binary_accuracy")
         current_loss = logs.get("loss")
-        
+
+        # Safety check
+        if current_accuracy is None or current_loss is None:
+            return       
+
         # if current_accuracy is not None and current_loss is not None:
         # current_accuracy >= self.target_accuracy and
         if  current_loss < self.target_loss and current_accuracy >= self.target_accuracy:

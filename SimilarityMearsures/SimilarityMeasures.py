@@ -7,6 +7,7 @@ from scipy.stats import (
     jarque_bera
 )
 from scipy.stats import energy_distance
+from scipy.spatial.distance import cosine
 
 class SimilarityMeasuresClass:
     def __init__(self):
@@ -45,30 +46,37 @@ class SimilarityMeasuresClass:
     # 2. Jarque–Bera (distribution shape similarity)
     # --------------------------------------------------
     def jaque_bera(self, current_data, ref_data, wil_p_value=0.05):
+
+        current_data = np.atleast_2d(current_data)
+        ref_data = np.atleast_2d(ref_data)
+
         jb_stats = []
         pvals = []
 
-        for i in range(current_data.shape[1]):
-            jb_cur = jarque_bera(current_data[:, i])
-            jb_ref = jarque_bera(ref_data[:, i])
+        n_features = current_data.shape[1]
 
-            # similarity = difference in JB statistics
-            diff = abs(jb_cur.statistic - jb_ref.statistic)
+        for i in range(n_features):
+            # Returns a tuple: (statistic, pvalue)
+            stat_cur, p_cur = jarque_bera(current_data[:, i])
+            stat_ref, p_ref = jarque_bera(ref_data[:, i])
+
+            # difference in JB statistics
+            diff = abs(stat_cur - stat_ref)
             jb_stats.append(diff)
 
             # conservative similarity proxy
-            pvals.append(min(jb_cur.pvalue, jb_ref.pvalue))
+            pvals.append(min(p_cur, p_ref))
 
         jb_stats = np.array(jb_stats)
         pvals = np.array(pvals)
 
-        similar_columns = np.sum(pvals >= wil_p_value)
+        similar_columns = int(np.sum(pvals >= wil_p_value))
 
         return {
             "measure": "jarque_bera",
             "statistic": jb_stats,
             "p_value": pvals,
-            "similar_columns": int(similar_columns)
+            "similar_columns": similar_columns
         }
 
     # --------------------------------------------------
