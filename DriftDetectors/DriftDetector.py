@@ -88,16 +88,18 @@ class DriftDetectorsClass:
     # -----------------------------
     def dtw(self, ref, cur, threshold=None):
         n, m = len(ref), len(cur)
+
         dtw_matrix = np.full((n + 1, m + 1), np.inf)
         dtw_matrix[0, 0] = 0
 
         for i in range(1, n + 1):
             for j in range(1, m + 1):
-                cost = abs(ref[i - 1] - cur[j - 1])
+                cost = np.linalg.norm(ref[i - 1] - cur[j - 1])
+
                 dtw_matrix[i, j] = cost + min(
-                    dtw_matrix[i - 1, j],
-                    dtw_matrix[i, j - 1],
-                    dtw_matrix[i - 1, j - 1],
+                    dtw_matrix[i - 1, j],     # insertion
+                    dtw_matrix[i, j - 1],     # deletion
+                    dtw_matrix[i - 1, j - 1]  # match
                 )
 
         distance = dtw_matrix[n, m]
@@ -109,7 +111,6 @@ class DriftDetectorsClass:
             "p_value": None,
             "drift": drift
         }
-
     # -----------------------------
     # Fréchet Distance (discrete)
     # -----------------------------

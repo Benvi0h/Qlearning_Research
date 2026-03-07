@@ -1,90 +1,28 @@
+from __future__ import annotations
 from dataclasses import dataclass
-from typing import Literal, Optional
+from typing import Literal
 import numpy as np
-from random import random
-from DNNClass import Reinforced_DNN
+from numpy.typing import NDArray
 
-from collections.abc import Sequence
 from typing import Any
+from typing import TYPE_CHECKING
+from .DnnDataclassRegistry import DNNDataclassRegistry if TYPE_CHECKING:
+    from DNNClass import Reinforced_DNN
+from enum import Enum
 
 
-@dataclass(frozen=True, slots=True)
-class EvalResults:
-    avg_loss: float
-    std_loss: float
-    max_loss: float
-    min_loss: float
-    avg_acc: float
-    std_acc: float
-    max_acc: float
-    min_acc: float
-
-    @classmethod
-    def from_metrics(
-        cls,
-        loss_values: Sequence[float],
-        acc_values: Sequence[float],
-    ) -> "EvalResults":
-        """
-        Create EvalResults from raw metric lists.
-        """
-
-        if not loss_values:
-            raise ValueError("loss_values cannot be empty")
-
-        if not acc_values:
-            raise ValueError("acc_values cannot be empty")
-
-        loss_array = np.asarray(loss_values, dtype=np.float64)
-        acc_array = np.asarray(acc_values, dtype=np.float64)
-
-        return cls(
-            avg_loss=float(np.mean(loss_array)),
-            std_loss=float(np.std(loss_array)),
-            max_loss=float(np.max(loss_array)),
-            min_loss=float(np.min(loss_array)),
-            avg_acc=float(np.mean(acc_array)),
-            std_acc=float(np.std(acc_array)),
-            max_acc=float(np.max(acc_array)),
-            min_acc=float(np.min(acc_array)),
-        )
-               
-
-@dataclass(slots=True)
-class EvaluationConfig:
-    batch_size: int = 32
-    n_episodes: int = 1000
-    wil_p_value: float = 0.5
-    sim_measure: str = "ttest"
-    verbose: int = 1
-    seed: int | None = None
-
-    def validate(self, X_test: np.ndarray, y_test: np.ndarray) -> None:
-        """Validate evaluation parameters and dataset consistency."""
-
-        if self.batch_size <= 0:
-            raise ValueError("batch_size must be > 0")
-
-        if self.n_episodes <= 0:
-            raise ValueError("n_episodes must be > 0")
-
-        if len(X_test) != len(y_test):
-            raise ValueError("X_test and y_test must have the same length")
-
-        if len(X_test) < self.batch_size:
-            raise ValueError("batch_size cannot exceed dataset size")
-
-    def set_seed(self) -> None:
-        """Set reproducibility seed if provided."""
-        if self.seed is not None:
-            random.seed(self.seed)
-            np.random.seed(self.seed)
+class ModelEnums(Enum):
+    MODEL_VALIDATION = "ModelValidation" 
+    TRAINING_CONFIG = "TrainingConfig"
+    TRAINING_RESULTS = "TrainingResults"
 
 
+
+@DNNDataclassRegistry.register(name = ModelEnums.MODEL_VALIDATION)
 @dataclass(slots=True)
 class ModelValidation:
-    q_table: np.ndarray
-    state_ref_weights: list
+    q_table: NDArray[np.float64 | np.int64] | None
+    state_ref_weights: list[float] | None
 
     def validate(self) -> None:
         if self.q_table is None:
@@ -98,7 +36,7 @@ class ModelValidation:
 
 
 
-
+@DNNDataclassRegistry.register(name = ModelEnums.TRAINING_CONFIG)
 @dataclass(slots=True)
 class TrainingConfig:
     n_episodes: int = 1000
@@ -109,7 +47,7 @@ class TrainingConfig:
     drift_detector: Literal["ks", "adwin", "page_hinkley"] = "ks"
     alpha: float = 0.05
 
-    def validate(self, X_train: np.ndarray, y_train: np.ndarray) -> None:
+    def validate(self, X_train: NDArray[np.float64 | np.int64], y_train: NDArray[np.float64 | np.int64]) -> None:
 
         if self.n_episodes <= 0:
             raise ValueError("n_episodes must be > 0")
@@ -133,6 +71,7 @@ class TrainingConfig:
             raise ValueError("batch_size cannot exceed dataset size")
 
 
+@DNNDataclassRegistry.register(name = ModelEnums.TRAINING_RESULTS)
 @dataclass(frozen=True, slots=True)
 class TrainingResults:
     # --- Model architecture ---
@@ -203,4 +142,4 @@ class TrainingResults:
 
             display_loss=trainer.display_loss,
             display_accuracy=trainer.dispaly_accuracy,
-        ) 
+        )

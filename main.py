@@ -1,8 +1,12 @@
 import pandas as pd 
 import tensorflow as tf
+from pathlib import Path
 import os
 from itertools import product
 from typing import Self, Any 
+import time
+
+from Dataclasses.DnnDataclassRegistry import DNNDataclassRegistry
 
 from sklearn.preprocessing import StandardScaler
 from sklearn.model_selection import train_test_split
@@ -109,10 +113,10 @@ class QlearningTrainer():
             "drift_points": train_res.drift_points,
             "num_actions": train_res.number_of_actions,
 
-            "eval_mean_loss": eval_res.mean_loss,
+            "eval_mean_loss": eval_res.avg_loss,
             "eval_std_loss": eval_res.std_loss,
-            "eval_mean_accuracy": eval_res.mean_accuracy,
-            "eval_std_accuracy": eval_res.std_accuracy,
+            "eval_mean_accuracy": eval_res.avg_acc,
+            "eval_std_accuracy": eval_res.std_acc,
 
             "experiment_duration_sec": duration,
         }
@@ -154,21 +158,19 @@ class QlearningTrainer():
 
                     for group in self.experiment_groups:
                         start_time = time.time()
-                        with Reinforced_DNN(
-                            action_space=perm["action_space"],
-                            state_space=perm["state_space"],
-                            input_dim=batch_X.shape[1],
-                            input_units=perm["input_units"],
-                            activation=perm["activation"],
-                            learning_rate=perm["learning_rate"],
-                            discount_factor=perm["discount_factor"],
-                            exploration_rate=perm["exploration_rate"],
-                            exploration_decay=perm["exploration_decay"],
-                        ) as learner:
+                        with Reinforced_DNN(settings.DNN_Model_config.state_space,
+                            settings.DNN_Model_config.action_space,
+                            input_dim = batch_X.shape[1], 
+                            activation = settings.DNN_Model_config.activation, 
+                            input_units = settings.DNN_Model_config.input_units,
+                            learning_rate= settings.DNN_Model_config.learning_rate, 
+                            discount_factor= settings.DNN_Model_config.discount_factor, 
+                            exploration_rate= settings.DNN_Model_config.exploration_rate, 
+                            exploration_decay= settings.DNN_Model_config.exploration_decay) as learner:
 
                             with tf.device("/gpu:0"):
 
-                                train_config = TrainingConfig(
+                                train_config = DNNDataclassRegistry.get(TrainingConfig)(
                                     n_episodes=perm["episodes"],
                                     batch_size=perm["batch_size"],
                                     performance_threshold=perm["performance_threshold"],
@@ -184,7 +186,7 @@ class QlearningTrainer():
                                     train_config,
                                 )
 
-                                eval_config = EvaluationConfig(
+                                eval_config = DNNDataclassRegistry.get(EvaluationConfig)(
                                     batch_size=perm["batch_size"],
                                     n_episodes=perm["episodes"],
                                     wil_p_value=perm["wil_p_value"],
@@ -225,6 +227,9 @@ class QlearningTrainer():
 
     def store_dataframe(self, overall_dataframe, dataset_type, path):
         try:
+            res_dir : Path = Path(DATASET_STORAGE_DIR) / dataset_type
+            res_dir.mkdir(exist_ok=True)
+
             overall_dataframe.to_csv(os.path.join(DATASET_STORAGE_DIR, f"{dataset_type}",f"{path}.csv"))
             return True
 
