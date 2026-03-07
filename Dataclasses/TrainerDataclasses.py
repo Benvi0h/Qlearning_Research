@@ -4,19 +4,16 @@ from typing import Literal
 import numpy as np
 from numpy.typing import NDArray
 
-from typing import Any
+from typing import TypeVar 
+from .DnnDataclassRegistry import DNNDataclassRegistry 
+
 from typing import TYPE_CHECKING
-from .DnnDataclassRegistry import DNNDataclassRegistry if TYPE_CHECKING:
+if TYPE_CHECKING:
     from DNNClass import Reinforced_DNN
-from enum import Enum
+from .ModelEnums import ModelEnums 
 
 
-class ModelEnums(Enum):
-    MODEL_VALIDATION = "ModelValidation" 
-    TRAINING_CONFIG = "TrainingConfig"
-    TRAINING_RESULTS = "TrainingResults"
-
-
+T = TypeVar("T")
 
 @DNNDataclassRegistry.register(name = ModelEnums.MODEL_VALIDATION)
 @dataclass(slots=True)
@@ -92,15 +89,15 @@ class TrainingResults:
     action_threshold: float
 
     # --- Performance ---
-    initial_performance: Optional[float]
-    final_performance: Optional[float]
-    performance_improvement: Optional[float]
+    initial_performance: float | None
+    final_performance: float | None
+    performance_improvement: float | None
 
     # --- Drift ---
     drift_points: list[int]
 
     # --- State references ---
-    state_ref_data: Any
+    state_ref_data: T
     state_ref_weights: list[str]
 
     # --- Evaluation history ---

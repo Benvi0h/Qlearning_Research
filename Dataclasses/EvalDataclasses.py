@@ -7,10 +7,7 @@ from enum import Enum
 from collections.abc import Sequence
 
 from .DnnDataclassRegistry import DNNDataclassRegistry
-
-class ModelEnums(Enum):
-    EVAL_RESULTS = "EvalResults" 
-    EVAL_CONFIG = "EvaluationConfig"
+from .ModelEnums import ModelEnums 
 
 @DNNDataclassRegistry.register(name = ModelEnums.EVAL_RESULTS)
 @dataclass(frozen=True, slots=True)
