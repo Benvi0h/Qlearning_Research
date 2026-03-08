@@ -1,12 +1,15 @@
 from itertools import product
 from typing import Self  
+from pathlib import Path
+import json
 
 from DNNClass import Reinforced_DNN 
 from configs.config import settings
 import numpy as np
 from numpy.typing import NDArray
-
 from Datasets.DatasetAccess import DataAccess
+
+
 
 class Config:
     datasets : DataAccess = DataAccess()
@@ -18,6 +21,8 @@ class ExperimentBuilder():
         self.dataset_paths : dict[str, dict[str, str]]  
         self.experiment_groups : list[dict[str, str | list[str]]]
         self.hyper_dict : list[dict[str, object]]
+        self.metadata_output_file: str = "experiment_metadata.json"
+        self.metadata_flag_file : str = "experiment_gen_flag.txt"
 
     def get_data_paths(self) -> Self:
         self.dataset_paths= self.config.datasets
@@ -33,27 +38,15 @@ class ExperimentBuilder():
         ]
         return self
 
-    def get_learner_object(self, batch_X : NDArray[np.float64 | np.int64]) -> Self:
-        self.learner = Reinforced_DNN(settings.DNN_Model_config.state_space,
-                            settings.DNN_Model_config.action_space,
-                            input_dim = batch_X.shape[1], 
-                            activation = settings.DNN_Model_config.activation, 
-                            input_units = settings.DNN_Model_config.input_units,
-                            learning_rate= settings.DNN_Model_config.learning_rate, 
-                            discount_factor= settings.DNN_Model_config.discount_factor, 
-                            exploration_rate= settings.DNN_Model_config.exploration_rate, 
-                            exploration_decay= settings.DNN_Model_config.exploration_decay)
-        return self
 
     def construct_hyperparameter_dict(self):
-
         episodes : list[int] = settings.DNN_Model_Training_hyperparameters.n_episodes
         batch_sizes : list[int] = settings.DNN_Model_Training_hyperparameters.batch_size
         performance_thresholds : list[float] = settings.DNN_Model_Training_hyperparameters.performance_threshold
         alphas : list[float] = settings.DNN_Model_Training_hyperparameters.alpha
         p_values : list[float] = settings.DNN_Model_Training_hyperparameters.wil_p_value
 
-        combinations : list[dict[str, str]] = []
+        combinations : list[dict[str, object]] = []
 
         for e, b, p, a, w in product(
             episodes,
@@ -74,15 +67,65 @@ class ExperimentBuilder():
         return self
 
     def check_experiments_loaded(self):
-        pass
+        metadata_file : Path = Path(self.metadata_output_file)   
+        flag_file : Path = Path(self.metadata_flag_file).with_suffix(".flag")
 
-    def load_experiment_metadata(self):
+        metadata_exists = metadata_file.exists() and metadata_file.stat().st_size > 0
+        flag_exists = flag_file.exists()
+
+        flag_value = False
+
+        if flag_exists:
+            with open(flag_file, "r") as f:
+                content = f.read().strip().lower()
+                flag_value = content == "true"
+
+        # If either metadata missing or flag false → regenerate
+        if not metadata_exists or not flag_value:
+            print("Experiment metadata not found or incomplete. Generating metadata...")
+            
+            _= self.load_experiment_metadata()
+            
+            # write completion flag
+            with open(flag_file, "w") as f:
+                _ = f.write("true")
+
+        else:
+            print("Experiment metadata already generated.")
+        return self             
+
+    def load_experiment_metadata(self) -> None:
+        _ = (self.get_data_paths()
+        .get_experiment_groups()   
+        .construct_hyperparameter_dict())
+
+        experiments : list[object] = []
+        
         for dataset_type in self.dataset_paths.keys():
             csv_paths: list[str] = list(self.dataset_paths[dataset_type].keys())
             for path in csv_paths:
                 for idx, perm in enumerate(self.hyper_dict):
-
+                    experiment_entry : dict[str, object] = {}
                     for group in self.experiment_groups:
                         #write json storage logic.
+                        experiment_entry = {
+                        "dataset_type": dataset_type,
+                        "dataset_path": path,
+                        "hyperparameter_index": idx,
+                        "hyperparameters": perm,
+                        "experiment_group": group
+                        }
+
+                    experiments.append(experiment_entry)
+
+        # Save to JSON
+        output_path = Path(self.metadata_output_file)
+        with open(output_path, "w", encoding="utf-8") as f:
+            json.dump(experiments, f, indent=4)
 
 
+    def build(self) -> None:
+        _ = (self.check_experiments_loaded()
+         .load_experiment_metadata()
+        )
+     

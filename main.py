@@ -7,6 +7,7 @@ from typing import Self, Any
 import time
 
 from Dataclasses.DnnDataclassRegistry import DNNDataclassRegistry
+from ExperimentBuilder import ExperimentBuilder 
 
 from sklearn.preprocessing import StandardScaler
 from sklearn.model_selection import train_test_split
@@ -186,10 +187,7 @@ class QlearningTrainer():
 
 
     def train_model(self):
-        builder = (self.get_data_paths()
-                   .get_experiment_groups()
-                   .construct_hyperparameter_dict()
-                   .train())
+        builder = ExperimentBuilder()        
         return builder
 
 
