@@ -2,7 +2,7 @@ from __future__ import annotations
 from enum import Enum
 
 class DNNDataclassRegistry():
-    ddn_dataclass_registry : dict[str, type] = {}
+    ddn_dataclass_registry : dict[Enum, type] = {}
     
     @classmethod
     def register(cls, name : Enum):
@@ -14,5 +14,5 @@ class DNNDataclassRegistry():
         
 
     @classmethod
-    def get(cls, name : str) -> type:
+    def get(cls, name : Enum) -> type:
        return cls.ddn_dataclass_registry[name] 

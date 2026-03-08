@@ -2,13 +2,15 @@ import numpy as np
 from pathlib import Path
 
 from Learner_models.QLearner import DNN_model, StopAtAccuracy
-from DnnDataclasses import (
-    EvalResults,
-    EvaluationConfig,
-    TrainingConfig,
-    TrainingResults,
-    ModelValidation,
-)
+from Dataclasses.DnnDataclassRegistry import DNNDataclassRegistry
+from Dataclasses.ModelEnums import ModelEnums 
+#from Dataclasses.DnnDataclasses import (
+#    EvalResults,
+#    EvaluationConfig,
+#    TrainingConfig,
+#    TrainingResults,
+#    ModelValidation,
+#)
 import gc 
 import keras
 import tensorflow as tf
@@ -38,6 +40,8 @@ class Reinforced_DNN:
                  discount_factor=0.9, 
                  exploration_rate=1.0, 
                  exploration_decay=0.995):
+
+        self.dataclass_registry = DNNDataclassRegistry()
 
         self.sim = SimilarityMeasuresClass() 
         self.model = None
@@ -573,8 +577,7 @@ class Reinforced_DNN:
 
             loss_list.append(float(loss))
             acc_list.append(float(accuracy))
-
-        return EvalResults.from_metrics(loss_list, acc_list) 
+        return DNNDataclassRegistry.get(ModelEnums.EVAL_RESULTS).from_metrics(loss_list, acc_list) 
 
     def _cleanup_model(self) -> None:
         """
