@@ -1,4 +1,4 @@
-[DNN_Model_config]
+[dnn_model_config]
 state_space = 100
 action_space = 100
 activation = "relu" 
@@ -8,7 +8,7 @@ discount_factor=0.9
 exploration_rate=1.0 
 exploration_decay=0.995
 
-[DNN_Model_Training_hyperparameters]
+[dnn_model_training_hyperparameters]
 n_episodes= [25,50,100] 
 batch_size=[8, 16,32] 
 performance_threshold = [0.70, 0.80] 

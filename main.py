@@ -2,11 +2,11 @@ import pandas as pd
 import tensorflow as tf
 from pathlib import Path
 import os
-from itertools import product
-from typing import Self, Any 
+from typing import Self, Any, TypeVar, Generic
 import time
 
 from Dataclasses.DnnDataclassRegistry import DNNDataclassRegistry
+from Dataclasses.ModelEnums import ModelEnums
 from ExperimentBuilder import ExperimentBuilder 
 
 from sklearn.preprocessing import StandardScaler
@@ -18,12 +18,14 @@ mixed_precision.set_global_policy("float32")
 
 from DNNClass import Reinforced_DNN 
 from Datasets.DatasetAccess import DataAccess
-from config import settings
+from configs.config import settings
 
+T = TypeVar("T")
 DATASET_STORAGE_DIR = "./Dataset_store/"
 
 class Config:
     datasets : DataAccess = DataAccess()
+    builder : ExperimentBuilder = ExperimentBuilder() 
 
 class QlearningTrainer():
     def __init__(self):
@@ -40,7 +42,7 @@ class QlearningTrainer():
             group: dict,
             dataset_type: str,
             dataset_path: str,
-            duration: float) -> dict:
+            duration: float) -> dict[str, T]:
 
         combined = {
             "dataset_type": dataset_type,
@@ -118,7 +120,7 @@ class QlearningTrainer():
 
                             with tf.device("/gpu:0"):
 
-                                train_config = DNNDataclassRegistry.get(TrainingConfig)(
+                                train_config = DNNDataclassRegistry.get(ModelEnums.TRAINING_CONFIG)(
                                     n_episodes=perm["episodes"],
                                     batch_size=perm["batch_size"],
                                     performance_threshold=perm["performance_threshold"],
@@ -134,7 +136,7 @@ class QlearningTrainer():
                                     train_config,
                                 )
 
-                                eval_config = DNNDataclassRegistry.get(EvaluationConfig)(
+                                eval_config = DNNDataclassRegistry.get(ModelEnums.TRAINING_CONFIG)(
                                     batch_size=perm["batch_size"],
                                     n_episodes=perm["episodes"],
                                     wil_p_value=perm["wil_p_value"],
@@ -169,11 +171,11 @@ class QlearningTrainer():
 
         return self
 
-    def process_results(self, combined_result: dict) -> pd.DataFrame:
-        df = pd.DataFrame([combined_result])
+    def process_results(self, combined_result: dict[T, T]) -> pd.DataFrame:
+        df : pd.DataFrame = pd.DataFrame(data = [combined_result])
         return df    
 
-    def store_dataframe(self, overall_dataframe, dataset_type, path):
+    def store_dataframe(self, overall_dataframe : pd.DataFrame, dataset_type : str , path : str):
         try:
             res_dir : Path = Path(DATASET_STORAGE_DIR) / dataset_type
             res_dir.mkdir(exist_ok=True)
@@ -187,13 +189,13 @@ class QlearningTrainer():
 
 
     def train_model(self):
-        builder = ExperimentBuilder()        
+        builder = self.config.builder
         return builder
 
 
 
 if __name__ == "__main__":
-    pass
+    
     trainer = QlearningTrainer()
     res = trainer.train_model()
 
