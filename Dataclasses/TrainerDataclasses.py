@@ -7,9 +7,6 @@ from numpy.typing import NDArray
 from typing import TypeVar 
 from .DnnDataclassRegistry import DNNDataclassRegistry 
 
-from typing import TYPE_CHECKING
-if TYPE_CHECKING:
-    from DNNClass import Reinforced_DNN
 from .ModelEnums import ModelEnums 
 
 

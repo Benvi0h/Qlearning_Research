@@ -1,5 +1,5 @@
 from itertools import product
-from typing import Self  
+from typing import Self, Callable, Any
 from pathlib import Path
 import json
 
@@ -8,7 +8,6 @@ from configs.config import settings
 import numpy as np
 from numpy.typing import NDArray
 from Datasets.DatasetAccess import DataAccess
-
 
 
 class Config:
@@ -40,11 +39,11 @@ class ExperimentBuilder():
 
 
     def construct_hyperparameter_dict(self):
-        episodes : list[int] = settings.DNN_Model_Training_hyperparameters.n_episodes
-        batch_sizes : list[int] = settings.DNN_Model_Training_hyperparameters.batch_size
-        performance_thresholds : list[float] = settings.DNN_Model_Training_hyperparameters.performance_threshold
-        alphas : list[float] = settings.DNN_Model_Training_hyperparameters.alpha
-        p_values : list[float] = settings.DNN_Model_Training_hyperparameters.wil_p_value
+        episodes : list[int] = settings.dnn_model_training_hyperparameters.n_episodes
+        batch_sizes : list[int] = settings.dnn_model_training_hyperparameters.batch_size
+        performance_thresholds : list[float] = settings.dnn_model_training_hyperparameters.performance_threshold
+        alphas : list[float] = settings.dnn_model_training_hyperparameters.alpha
+        p_values : list[float] = settings.dnn_model_training_hyperparameters.wil_p_value
 
         combinations : list[dict[str, object]] = []
 
@@ -128,4 +127,10 @@ class ExperimentBuilder():
         _ = (self.check_experiments_loaded()
          .load_experiment_metadata()
         )
-     
+    
+    def __get__(self, instance : Any, owner : type) -> Self | None:
+        if instance is None:
+            return self
+        else: 
+            self.build()
+            return None

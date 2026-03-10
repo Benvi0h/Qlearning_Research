@@ -1,6 +1,10 @@
 import numpy as np
 from pathlib import Path
 
+from Dataclasses.EvalDataclasses import *
+from Dataclasses.TrainerDataclasses import * 
+
+
 from Learner_models.QLearner import DNN_model, StopAtAccuracy
 from Dataclasses.DnnDataclassRegistry import DNNDataclassRegistry
 from Dataclasses.ModelEnums import ModelEnums 
@@ -16,8 +20,8 @@ import keras
 import tensorflow as tf
 from tensorflow.keras.callbacks import EarlyStopping
 
-from DriftDetector import DriftDetectorsClass
-from SimilarityMeasures import SimilarityMeasuresClass
+from DriftDetectors.DriftDetector import DriftDetectorsClass
+from SimilarityMeasures.SimilarityMeasures import SimilarityMeasuresClass
 import random
 import warnings
 
@@ -527,8 +531,8 @@ class Reinforced_DNN:
         )
 
         self.model = trained_model
-
-        return TrainingResults.from_trainer(self)
+        return DNNDataclassRegistry.get(ModelEnums.TRAINING_RESULTS).from_trainer(self)
+        #return TrainingResults.from_trainer(self)
     
     def evaluate_model(self,
                        X_test: np.ndarray,
@@ -539,7 +543,8 @@ class Reinforced_DNN:
         config.validate(X_test, y_test)
         config.set_seed()
 
-        model_validator = ModelValidation(
+        model_validation = DNNDataclassRegistry.get(ModelEnums.MODEL_VALIDATION).from_trainer(self)
+        model_validator = model_validation(
             q_table=self.q_table,
             state_ref_weights=self.state_ref_weights,
         )
