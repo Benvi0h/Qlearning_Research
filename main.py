@@ -80,7 +80,8 @@ class QlearningTrainer():
                 tf.config.experimental.set_memory_growth(gpu, True)
 
         unsaved_iters: list[dict[str, str]] = []
-
+        
+        
         for dataset_type in self.dataset_paths.keys():
             csv_paths: list[str] = list(self.dataset_paths[dataset_type].keys())
 
@@ -190,7 +191,9 @@ class QlearningTrainer():
 
     def train_model(self):
         builder = self.config.builder
+         
         return builder
+
 
 
 
