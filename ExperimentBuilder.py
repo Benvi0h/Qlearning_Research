@@ -37,6 +37,37 @@ class ExperimentBuilder():
         ]
         return self
 
+    def load_experiment_metadata(self) -> None:
+
+        _ = (self.get_data_paths()
+        .get_experiment_groups()   
+        .construct_hyperparameter_dict())
+
+        experiments : list[object] = []
+        
+        for dataset_type in self.dataset_paths.keys():
+            csv_paths: list[str] = list(self.dataset_paths[dataset_type].keys())
+            for path in csv_paths:
+                for idx, perm in enumerate(self.hyper_dict):
+                    experiment_entry : dict[str, object] = {}
+                    for group in self.experiment_groups:
+                        #write json storage logic.
+                        experiment_entry = {
+                        "dataset_type": dataset_type,
+                        "dataset_path": path,
+                        "hyperparameter_index": idx,
+                        "hyperparameters": perm,
+                        "experiment_group": group
+                        }
+
+                        experiments.append(experiment_entry)
+
+        # Save to JSON
+        output_path = Path(self.metadata_output_file)
+        with open(output_path, "w", encoding="utf-8") as f:
+            json.dump(experiments, f, indent=4)
+
+
 
     def construct_hyperparameter_dict(self):
         episodes : list[int] = settings.dnn_model_training_hyperparameters.n_episodes
@@ -93,43 +124,14 @@ class ExperimentBuilder():
             print("Experiment metadata already generated.")
         return self             
 
-    def load_experiment_metadata(self) -> None:
-        _ = (self.get_data_paths()
-        .get_experiment_groups()   
-        .construct_hyperparameter_dict())
-
-        experiments : list[object] = []
-        
-        for dataset_type in self.dataset_paths.keys():
-            csv_paths: list[str] = list(self.dataset_paths[dataset_type].keys())
-            for path in csv_paths:
-                for idx, perm in enumerate(self.hyper_dict):
-                    experiment_entry : dict[str, object] = {}
-                    for group in self.experiment_groups:
-                        #write json storage logic.
-                        experiment_entry = {
-                        "dataset_type": dataset_type,
-                        "dataset_path": path,
-                        "hyperparameter_index": idx,
-                        "hyperparameters": perm,
-                        "experiment_group": group
-                        }
-
-                    experiments.append(experiment_entry)
-
-        # Save to JSON
-        output_path = Path(self.metadata_output_file)
-        with open(output_path, "w", encoding="utf-8") as f:
-            json.dump(experiments, f, indent=4)
-
-
+    
     def build(self) -> None:
         _ = (self.check_experiments_loaded()
          .load_experiment_metadata()
         )
     
     def __get__(self, instance : Any, owner : type) -> Self | None:
-        if instance is None:
+        if inexperimentbuilderstance is None:
             return self
         else: 
             self.build()
