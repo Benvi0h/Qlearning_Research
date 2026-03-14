@@ -1,20 +1,31 @@
 import sqlite3
-from configs.config import settings
+import json
 from dataclasses import dataclass, field
-from typing import cast
 
-class ExpemimentStatusDB(ExpemimentConfig):
-    conn : sqlite3.Connection 
-    cur : sqlite3.Cursor 
-    db : str = settings.experiments_db.db
-    
-    def init_db(self):
-        self.conn = sqlite3.connect(self.db)
-        self.cur = self.conn.cursor()
+@dataclass
+class ExperimentStatusDB:
+    db_path: str
+    max_retries: int = 3
 
-        _ = self.cur.execute("""
+    conn: sqlite3.Connection = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.conn = sqlite3.connect(self.db_path)
+        self.conn.row_factory = sqlite3.Row
+        self._init_db()
+
+    # -------------------------------
+    # Database initialization
+    # -------------------------------
+
+    def _init_db(self) -> None:
+
+        cur = self.conn.cursor()
+
+        _ = cur.execute("""
         CREATE TABLE IF NOT EXISTS experiments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+
             dataset_type TEXT,
             dataset_path TEXT,
             hyperparameters TEXT,
@@ -22,7 +33,6 @@ class ExpemimentStatusDB(ExpemimentConfig):
 
             status TEXT DEFAULT 'pending',
             retries INTEGER DEFAULT 0,
-            max_retries INTEGER DEFAULT 3,
 
             result_path TEXT,
             error TEXT,
@@ -31,35 +41,186 @@ class ExpemimentStatusDB(ExpemimentConfig):
         )
         """)
 
-        self.cur.execute("CREATE INDEX IF NOT EXISTS idx_status ON experiments(status)")
-
-        self.conn.commit()
-    
-    def close_conn(self):
-        self.conn.close()
-
-    def fetch_job(self):
-        cur = self.conn.cursor()
-
-        cur.execute("""
-            SELECT id, dataset_type, dataset_path,
-                hyperparameters, experiment_group
-            FROM experiments
-            WHERE status='pending'
-            LIMIT 1
-        """)
-
-        job = cur.fetchone()
-
-        if job is None:
-            return None
-
-        job_id = job[0]
-
         _ = cur.execute(
-            "UPDATE experiments SET status='running' WHERE id=?",
-            (job_id,)
+            "CREATE INDEX IF NOT EXISTS idx_status ON experiments(status)"
         )
 
         self.conn.commit()
-        return job
+
+    # -------------------------------
+    # Insert experiments
+    # -------------------------------
+
+    def insert_experiment(
+        self,
+        dataset_type: str,
+        dataset_path: str,
+        hyperparameters: dict[str, str|int|float],
+        experiment_group: dict[str, str|int|float|list[str]]
+    ) -> None:
+
+        cur = self.conn.cursor()
+
+        _ = cur.execute(
+            """
+            INSERT INTO experiments (
+                dataset_type,
+                dataset_path,
+                hyperparameters,
+                experiment_group
+            )
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                dataset_type,
+                dataset_path,
+                json.dumps(hyperparameters),
+                json.dumps(experiment_group)
+            )
+        )
+
+        self.conn.commit()
+
+    # -------------------------------
+    # Fetch next pending experiment
+    # -------------------------------
+
+    def fetch_next(self) -> sqlite3.Row | None:
+
+        cur = self.conn.cursor()
+
+        _ = cur.execute(
+            """
+            SELECT *
+            FROM experiments
+            WHERE status='pending'
+            LIMIT 1
+            """
+        )
+
+        row = cur.fetchone()
+
+        if row is None:
+            return None
+
+        _ = cur.execute(
+            "UPDATE experiments SET status='running' WHERE id=?",
+            (row["id"],)
+        )
+
+        self.conn.commit()
+
+        return row
+
+    # -------------------------------
+    # Mark experiment completed
+    # -------------------------------
+
+    def mark_completed(self, exp_id: int, result_path: str) -> None:
+
+        cur = self.conn.cursor()
+
+        _ = cur.execute(
+            """
+            UPDATE experiments
+            SET status='completed',
+                result_path=?
+            WHERE id=?
+            """,
+            (result_path, exp_id)
+        )
+
+        self.conn.commit()
+
+    # -------------------------------
+    # Mark experiment failed
+    # -------------------------------
+
+    def mark_failed(self, exp_id: int, error: str) -> None:
+
+        cur = self.conn.cursor()
+
+        _ = cur.execute(
+            "SELECT retries FROM experiments WHERE id=?",
+            (exp_id,)
+        )
+
+        retries = cur.fetchone()["retries"] + 1
+
+        if retries >= self.max_retries:
+
+            _ = cur.execute(
+                """
+                UPDATE experiments
+                SET status='failed',
+                    retries=?,
+                    error=?
+                WHERE id=?
+                """,
+                (retries, error, exp_id)
+            )
+
+        else:
+
+            _ = cur.execute(
+                """
+                UPDATE experiments
+                SET status='pending',
+                    retries=?,
+                    error=?
+                WHERE id=?
+                """,
+                (retries, error, exp_id)
+            )
+
+        self.conn.commit()
+
+    # -------------------------------
+    # Reset jobs after crash
+    # -------------------------------
+
+    def reset_running(self) -> None:
+
+        cur = self.conn.cursor()
+
+        _ = cur.execute(
+            """
+            UPDATE experiments
+            SET status='pending'
+            WHERE status='running'
+            """
+        )
+
+        self.conn.commit()
+
+    # -------------------------------
+    # Progress dashboard
+    # -------------------------------
+
+    def progress(self) -> dict[str, int]:
+
+        cur = self.conn.cursor()
+
+        _ = cur.execute(
+            """
+            SELECT status, COUNT(*) as count
+            FROM experiments
+            GROUP BY status
+            """
+        )
+
+        rows = cur.fetchall()
+
+        stats: dict[str, int] = {}
+
+        for r in rows:
+            stats[r["status"]] = r["count"]
+
+        _ = stats.setdefault("pending", 0)
+        _ = stats.setdefault("running", 0)
+        _ = stats.setdefault("completed", 0)
+        _ = stats.setdefault("failed", 0)
+
+        stats["total"] = sum(stats.values())
+
+        return stats       
