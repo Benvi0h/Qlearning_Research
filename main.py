@@ -8,6 +8,7 @@ import time
 from Dataclasses.DnnDataclassRegistry import DNNDataclassRegistry
 from Dataclasses.ModelEnums import ModelEnums
 from ExperimentBuilder import ExperimentBuilder 
+from ExperimentStatusDB import ExperimentStatusDB
 
 from sklearn.preprocessing import StandardScaler
 from sklearn.model_selection import train_test_split
@@ -191,7 +192,7 @@ class QlearningTrainer():
 
     def train_model(self):
         builder = self.config.builder
-         
+        
         return builder
 
 

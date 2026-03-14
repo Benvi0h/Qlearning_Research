@@ -39,34 +39,36 @@ class ExperimentBuilder():
 
     def load_experiment_metadata(self) -> None:
 
-        _ = (self.get_data_paths()
-        .get_experiment_groups()   
-        .construct_hyperparameter_dict())
+        _ = (
+            self.get_data_paths()
+            .get_experiment_groups()
+            .construct_hyperparameter_dict()
+        )
 
-        experiments : list[object] = []
-        
-        for dataset_type in self.dataset_paths.keys():
-            csv_paths: list[str] = list(self.dataset_paths[dataset_type].keys())
-            for path in csv_paths:
-                for idx, perm in enumerate(self.hyper_dict):
-                    experiment_entry : dict[str, object] = {}
-                    for group in self.experiment_groups:
-                        #write json storage logic.
-                        experiment_entry = {
-                        "dataset_type": dataset_type,
-                        "dataset_path": path,
-                        "hyperparameter_index": idx,
-                        "hyperparameters": perm,
-                        "experiment_group": group
-                        }
+        output_path: Path = Path(self.metadata_output_file).with_suffix(".jsonl")
 
-                        experiments.append(experiment_entry)
-
-        # Save to JSON
-        output_path = Path(self.metadata_output_file)
         with open(output_path, "w", encoding="utf-8") as f:
-            json.dump(experiments, f, indent=4)
 
+            for dataset_type in self.dataset_paths.keys():
+
+                csv_paths: list[str] = list(self.dataset_paths[dataset_type].keys())
+
+                for path in csv_paths:
+
+                    for idx, perm in enumerate(self.hyper_dict):
+
+                        for group in self.experiment_groups:
+
+                            experiment_entry: dict[str, Any] = {
+                                "dataset_type": dataset_type,
+                                "dataset_path": path,
+                                "hyperparameter_index": idx,
+                                "hyperparameters": perm,
+                                "experiment_group": group,
+                            }
+
+                            json.dump(experiment_entry, f)
+                            _ = f.write("\n")   
 
 
     def construct_hyperparameter_dict(self):
@@ -131,7 +133,7 @@ class ExperimentBuilder():
         )
     
     def __get__(self, instance : Any, owner : type) -> Self | None:
-        if inexperimentbuilderstance is None:
+        if instance is None:
             return self
         else: 
             self.build()
