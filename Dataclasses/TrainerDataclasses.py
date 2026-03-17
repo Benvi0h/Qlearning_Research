@@ -40,6 +40,7 @@ class TrainingConfig:
     sim_measure: Literal["ttest", "ks"] = "ttest"
     drift_detector: Literal["ks", "adwin", "page_hinkley"] = "ks"
     alpha: float = 0.05
+    verbose : int = 1
 
     def validate(self, X_train: NDArray[np.float64 | np.int64], y_train: NDArray[np.float64 | np.int64]) -> None:
 
@@ -63,7 +64,9 @@ class TrainingConfig:
 
         if len(X_train) < self.batch_size:
             raise ValueError("batch_size cannot exceed dataset size")
-
+        
+        if 0 < self.verbose > 1 :
+            raise ValueError("Verbose should be 0 or 1.")
 
 @DNNDataclassRegistry.register(name = ModelEnums.TRAINING_RESULTS)
 @dataclass(frozen=True, slots=True)
@@ -82,6 +85,7 @@ class TrainingResults:
     # --- Q-learning state ---
     q_table: list[list[float]]
     number_of_actions: int
+    number_of_states : int
     model_current_state: int
     action_threshold: float
 
@@ -122,6 +126,7 @@ class TrainingResults:
                 else trainer.q_table,
 
             number_of_actions=trainer.number_of_actions,
+            number_of_states = trainer.number_of_states,
             model_current_state=trainer.model_current_state,
             action_threshold=trainer.action_threshold,
 

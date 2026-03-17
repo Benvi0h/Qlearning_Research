@@ -9,6 +9,9 @@ import numpy as np
 from numpy.typing import NDArray
 from Datasets.DatasetAccess import DataAccess
 
+from configs.config import settings
+
+BASE_DIR = Path(__file__).resolve().parent
 
 class Config:
     datasets : DataAccess = DataAccess()
@@ -20,8 +23,8 @@ class ExperimentBuilder():
         self.dataset_paths : dict[str, dict[str, str]]  
         self.experiment_groups : list[dict[str, str | list[str]]]
         self.hyper_dict : list[dict[str, object]]
-        self.metadata_output_file: str = "experiment_metadata.json"
-        self.metadata_flag_file : str = "experiment_gen_flag.txt"
+        self.metadata_output_file: str = settings.experiments_metadata_paths.exp_metadata
+        self.metadata_flag_file : str = settings.experiments_metadata_paths.exp_flag
 
     def get_data_paths(self) -> Self:
         self.dataset_paths= self.config.datasets
@@ -51,9 +54,10 @@ class ExperimentBuilder():
 
             for dataset_type in self.dataset_paths.keys():
 
-                csv_paths: list[str] = list(self.dataset_paths[dataset_type].keys())
+                csv_paths: list[str] = list(self.dataset_paths[dataset_type].values())
+                dataset_name = list(self.dataset_paths[dataset_type].keys())
 
-                for path in csv_paths:
+                for ds_name, path in zip(dataset_name, csv_paths):
 
                     for idx, perm in enumerate(self.hyper_dict):
 
@@ -62,13 +66,14 @@ class ExperimentBuilder():
                             experiment_entry: dict[str, Any] = {
                                 "dataset_type": dataset_type,
                                 "dataset_path": path,
+                                "dataset_name": ds_name,
                                 "hyperparameter_index": idx,
                                 "hyperparameters": perm,
                                 "experiment_group": group,
                             }
 
                             json.dump(experiment_entry, f)
-                            _ = f.write("\n")   
+                            _ = f.write("\n")  
 
 
     def construct_hyperparameter_dict(self):
