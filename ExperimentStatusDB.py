@@ -28,13 +28,15 @@ class ExperimentStatusDB:
 
             dataset_type TEXT,
             dataset_path TEXT,
+            dataset_name TEXT,
             hyperparameters TEXT,
             experiment_group TEXT,
 
             status TEXT DEFAULT 'pending',
             retries INTEGER DEFAULT 0,
 
-            result_path TEXT,
+            res_result_path TEXT,
+            q_table_result_path TEXT,
             error TEXT,
 
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -55,6 +57,7 @@ class ExperimentStatusDB:
         self,
         dataset_type: str,
         dataset_path: str,
+        dataset_name : str,
         hyperparameters: dict[str, str|int|float],
         experiment_group: dict[str, str|int|float|list[str]]
     ) -> None:
@@ -66,6 +69,7 @@ class ExperimentStatusDB:
             INSERT INTO experiments (
                 dataset_type,
                 dataset_path,
+                dataset_name,
                 hyperparameters,
                 experiment_group
             )
@@ -74,6 +78,7 @@ class ExperimentStatusDB:
             (
                 dataset_type,
                 dataset_path,
+                dataset_name,
                 json.dumps(hyperparameters),
                 json.dumps(experiment_group)
             )
@@ -85,38 +90,45 @@ class ExperimentStatusDB:
     # Fetch next pending experiment
     # -------------------------------
 
-    def fetch_next(self) -> sqlite3.Row | None:
+    def fetch_next(self) -> dict[str , ...] | None:
 
         cur = self.conn.cursor()
 
-        _ = cur.execute(
+        cur.execute(
             """
-            SELECT *
-            FROM experiments
-            WHERE status='pending'
-            LIMIT 1
+            UPDATE experiments
+            SET status='running'
+            WHERE id = (
+                SELECT id
+                FROM experiments
+                WHERE status='pending'
+                ORDER BY id
+                LIMIT 1
+            )
+            RETURNING *
             """
         )
 
         row = cur.fetchone()
 
+        self.conn.commit()
+
         if row is None:
             return None
 
-        _ = cur.execute(
-            "UPDATE experiments SET status='running' WHERE id=?",
-            (row["id"],)
-        )
+        exp = dict(row)
 
-        self.conn.commit()
+        # decode JSON fields
+        exp["hyperparameters"] = json.loads(exp["hyperparameters"])
+        exp["experiment_group"] = json.loads(exp["experiment_group"])
 
-        return row
+        return exp
 
     # -------------------------------
     # Mark experiment completed
     # -------------------------------
 
-    def mark_completed(self, exp_id: int, result_path: str) -> None:
+    def mark_completed(self, exp_id: int, result_path: str, q_table_res_path : str) -> None:
 
         cur = self.conn.cursor()
 
@@ -124,10 +136,11 @@ class ExperimentStatusDB:
             """
             UPDATE experiments
             SET status='completed',
-                result_path=?
+                res_result_path=?,
+                q_table_result_path=?
             WHERE id=?
             """,
-            (result_path, exp_id)
+            (result_path, q_table_res_path, exp_id)
         )
 
         self.conn.commit()

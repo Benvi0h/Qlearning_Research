@@ -67,6 +67,8 @@ class Reinforced_DNN:
         self.state_ref_data = {}
         self.state_ref_weights = {}
         self.number_of_actions = 0
+        self.number_of_states = 0
+
         self.model_current_state = 0
         self.action_threshold = action_space
 
@@ -287,7 +289,7 @@ class Reinforced_DNN:
             if evaluation == 1:
                 eval_will_p_value = wil_p_value
                 print(f"Similar state not found, finding the next best option...")
-                
+
                 while(target == 10000):
                     max_state_columns = 0
                     eval_will_p_value -= 0.2 * eval_will_p_value
@@ -310,13 +312,13 @@ class Reinforced_DNN:
                                 similarity_score = res.get("p_value", res.get("statistic"))
                                 max_state_columns = similar_columns
                     
+                #    if target == 10000:
+                #        print("Search failed, retrying...\n")
                     if target == 10000:
-                        print("Search failed, retrying...\n")
-                if target == 10000:
-                    print(f"\nNo state found, assigning random state")
-                    target = random.choice(range(len(self.state_ref_data)))
-                else:
-                    print(f"The similarity score of target state {target} : {similarity_score}\n")            
+                        print(f"\nNo state found, assigning random state")
+                        target = random.choice(range(len(self.state_ref_data)))
+                    else:
+                        print(f"The similarity score of target state {target} : {similarity_score}\n")            
 
         return target
     def get_similarity_score(self):
@@ -487,7 +489,7 @@ class Reinforced_DNN:
         X_train: np.ndarray,
         y_train: np.ndarray,
         config: TrainingConfig,
-    ) -> dict[str, str|float|int|None]:
+    ) -> DNNDataclassRegistry:
 
         config.validate(X_train, y_train)
 
@@ -531,7 +533,10 @@ class Reinforced_DNN:
         )
 
         self.model = trained_model
+        self.number_of_states = len(self.state_ref_data)        
+
         return DNNDataclassRegistry.get(ModelEnums.TRAINING_RESULTS).from_trainer(self)
+        
         #return TrainingResults.from_trainer(self)
     
     def evaluate_model(self,
@@ -543,7 +548,8 @@ class Reinforced_DNN:
         config.validate(X_test, y_test)
         config.set_seed()
 
-        model_validation = DNNDataclassRegistry.get(ModelEnums.MODEL_VALIDATION).from_trainer(self)
+        model_validation = DNNDataclassRegistry.get(ModelEnums.MODEL_VALIDATION)
+        #.from_trainer(self)
         model_validator = model_validation(
             q_table=self.q_table,
             state_ref_weights=self.state_ref_weights,
@@ -578,10 +584,11 @@ class Reinforced_DNN:
                 skip_mismatch=True,
             )
 
-            loss, accuracy = model.evaluate(batch_X, batch_y, verbose=0)
+            loss, accuracy, false_negatives = model.evaluate(batch_X, batch_y, verbose=0)
 
             loss_list.append(float(loss))
             acc_list.append(float(accuracy))
+
         return DNNDataclassRegistry.get(ModelEnums.EVAL_RESULTS).from_metrics(loss_list, acc_list) 
 
     def _cleanup_model(self) -> None:

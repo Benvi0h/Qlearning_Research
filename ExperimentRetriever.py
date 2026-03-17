@@ -2,6 +2,7 @@ import json
 from collections.abc import Generator
 from pathlib import Path
 from dataclasses import dataclass
+from typing import Any
 
 @dataclass 
 class ExperimentRetrieverConfig():

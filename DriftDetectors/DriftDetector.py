@@ -74,12 +74,20 @@ class DriftDetectorsClass:
     # (applied on concatenated series)
     # -----------------------------
     def adf(self, series):
+        series = np.asarray(series)
+
+        if series.ndim == 2:
+            series = np.mean(series, axis=1)
+
+        if np.all(series == series[0]):
+            return {"detector": "ADF", "statistic": 0.0, "p_value": 1.0, "drift": False}
+
         stat, p, _, _, _, _ = adfuller(series)
+
         return {
             "detector": "ADF",
             "statistic": stat,
             "p_value": p,
-            # Non-stationarity implies drift
             "drift": p > self.alpha
         }
 
@@ -115,13 +123,16 @@ class DriftDetectorsClass:
     # Fréchet Distance (discrete)
     # -----------------------------
     def frechet(self, ref, cur, threshold=None):
+        ref = np.asarray(ref)
+        cur = np.asarray(cur)
+
         n, m = len(ref), len(cur)
         ca = np.full((n, m), -1.0)
 
         def c(i, j):
             if ca[i, j] > -1:
                 return ca[i, j]
-            d = abs(ref[i] - cur[j])
+            d = np.linalg.norm(ref[i] - cur[j])
             if i == 0 and j == 0:
                 ca[i, j] = d
             elif i > 0 and j == 0:
